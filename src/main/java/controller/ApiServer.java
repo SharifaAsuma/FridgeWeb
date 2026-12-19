@@ -1,11 +1,5 @@
 package controller;
 
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
-import config.Config;
-import dao.FoodRepository;
-import dto.FoodItem;
-import util.Json;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -22,6 +16,15 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import config.Config;
+import dao.FoodRepository;
+import def.HttpStatus;
+import def.InputLimit;
+import def.Message;
+import dto.FoodItem;
+import util.Json;
 
 /**
  * Webサーバー本体。JDK標準の HttpServer を使っているので、追加ライブラリは不要。
@@ -73,11 +76,13 @@ public class ApiServer {
    * 23 = 整合性制約違反(重複データなど)
    * のどちらかなら、入力データが原因とみなして 400 を返す。
    * それ以外(DB接続断・SQL構文エラーなど)は、こちらの不具合として 500 のままにする。
+   * ↓
+   * 定数化の修正により、以下のメソッドは削除
    */
-  private boolean isClientDataError(SQLException e) {
-    String state = e.getSQLState();
-    return state != null && (state.startsWith("22") || state.startsWith("23"));
-  }
+  // private boolean isClientDataError(SQLException e) {
+  // String state = e.getSQLState();
+  // return state != null && (state.startsWith("22") || state.startsWith("23"));
+  // }
 
   private void handle(HttpExchange ex) throws IOException {
 
@@ -87,29 +92,53 @@ public class ApiServer {
 
       if (path.equals("/api/items") && method.equals("GET")) {
         listItems(ex);
+
       } else if (path.equals("/api/items") && method.equals("POST")) {
         createItem(ex);
+
       } else if (path.equals("/api/meta") && method.equals("GET")) {
         sendMeta(ex);
+
       } else if (path.startsWith("/api/items/")) {
         handleItemPath(ex, path, method);
+
       } else if (path.startsWith("/api/")) {
-        sendJson(ex, 404, "{\"error\":" + Json.str("APIが見つかりません") + "}");
+        // 定数化に修正する前
+        // sendJson(ex, 404, "{\"error\":" + Json.str("APIが見つかりません") + "}");
+
+        // 定数化に修正した後
+        sendJson(ex, HttpStatus.NOT_FOUND, "{\"error\":" + Json.str(Message.API_NOT_FOUND) + "}");
+
       } else {
         serveStatic(ex, path); // それ以外は静的ファイル(HTML/CSS/JS)を返す
       }
 
-      // 500系も400系のエラーも拾えるよう修正
-    } catch (SQLException e) {
-      e.printStackTrace();
-      int status = isClientDataError(e) ? 400 : 500;
-      String label = (status == 400) ? "入力内容に問題があります: " : "DBエラー: ";
-      sendJson(ex, status, "{\"error\":" + Json.str(label + e.getMessage()) + "}");
+      // 500系も400系のエラーも拾えるよう修正 → 定数化の修正で、再度変更
+      // } catch (SQLException e) {
+      // e.printStackTrace();
+      // int status = isClientDataError(e) ? 400 : 500;
+      // String label = (status == 400) ? "入力内容に問題があります: " : "DBエラー: ";
+      // sendJson(ex, status, "{\"error\":" + Json.str(label + e.getMessage()) + "}");
       // sendJson(ex, 500, "{\"error\":" + Json.str("DBエラー: " + e.getMessage()) + "}");
+
+      // 定数化に修正した後
+    } catch (SQLException e) {
+      // DB側の問題(接続断・SQLの不具合など)はサーバー側の原因なので 500。
+      // 入力内容の不備は、DBに渡す前の入力チェック(parseAndValidate)で 400 として返しているため、ここには来ない。
+
+      e.printStackTrace(); // 詳しい原因はサーバーのログにだけ残す
+      sendJson(ex, HttpStatus.INTERNAL_SERVER_ERROR,
+          "{\"error\":" + Json.str(Message.DB_ERROR) + "}");
 
     } catch (Exception e) {
       e.printStackTrace();
-      sendJson(ex, 500, "{\"error\":" + Json.str("エラー: " + e.getMessage()) + "}");
+
+      // 定数化に修正する前
+      // sendJson(ex, 500, "{\"error\":" + Json.str("エラー: " + e.getMessage()) + "}");
+
+      // 定数化に修正した後
+      sendJson(ex, HttpStatus.INTERNAL_SERVER_ERROR,
+          "{\"error\":" + Json.str(Message.UNEXPECTED_ERROR) + "}");
 
     } finally {
       ex.close();
@@ -123,7 +152,12 @@ public class ApiServer {
     Matcher m = ITEM_PATH.matcher(path);
 
     if (!m.matches()) {
-      sendJson(ex, 404, "{\"error\":" + Json.str("APIが見つかりません") + "}");
+      // 定数化に修正する前
+      // sendJson(ex, 404, "{\"error\":" + Json.str("APIが見つかりません") + "}");
+
+      // 定数化に修正した後
+      sendJson(ex, HttpStatus.NOT_FOUND, "{\"error\":" + Json.str(Message.API_NOT_FOUND) + "}");
+
       return;
     }
 
@@ -141,7 +175,11 @@ public class ApiServer {
     } else if ("restore".equals(action) && method.equals("POST")) {
       restoreItem(ex, id);
     } else {
-      sendJson(ex, 404, "{\"error\":" + Json.str("APIが見つかりません") + "}");
+      // 定数化に修正する前
+      // sendJson(ex, 404, "{\"error\":" + Json.str("APIが見つかりません") + "}");
+
+      // 定数化に修正した後
+      sendJson(ex, HttpStatus.NOT_FOUND, "{\"error\":" + Json.str(Message.API_NOT_FOUND) + "}");
     }
   }
 
@@ -174,7 +212,12 @@ public class ApiServer {
   private void getItem(HttpExchange ex, int id) throws SQLException, IOException {
     FoodItem item = repo.findById(id);
     if (item == null) {
-      sendJson(ex, 404, "{\"error\":" + Json.str("食材が見つかりません") + "}");
+      // 定数化に修正する前
+      // sendJson(ex, 404, "{\"error\":" + Json.str("食材が見つかりません") + "}");
+
+      // 定数化に修正した後
+      sendJson(ex, HttpStatus.NOT_FOUND, "{\"error\":" + Json.str(Message.ITEM_NOT_FOUND) + "}");
+
       return;
     }
     sendJson(ex, 200, toJson(item));
@@ -182,8 +225,10 @@ public class ApiServer {
 
   /** POST /api/items : 追加。成功したら作成後の一覧を返す */
   private void createItem(HttpExchange ex) throws SQLException, IOException {
+
     Map<String, String> body = Json.parseFlatObject(readBody(ex));
     ValidationResult r = parseAndValidate(body, 0);
+
     if (!r.errors.isEmpty()) {
       sendJson(ex, 400, errorsJson(r.errors));
       return;
@@ -202,7 +247,14 @@ public class ApiServer {
     }
     int n = repo.update(r.item);
     if (n == 0) {
-      sendJson(ex, 404, "{\"error\":" + Json.str("更新対象が見つかりませんでした") + "}");
+
+      // 定数化に修正する前
+      // sendJson(ex, 404, "{\"error\":" + Json.str("更新対象が見つかりませんでした") + "}");
+
+      // 定数化に修正した後
+      sendJson(ex, HttpStatus.NOT_FOUND,
+          "{\"error\":" + Json.str(Message.UPDATE_TARGET_NOT_FOUND) + "}");
+
       return;
     }
     sendJson(ex, 200, "{\"ok\":true}");
@@ -210,23 +262,65 @@ public class ApiServer {
 
   /** DELETE /api/items/{id} : 削除 */
   private void deleteItem(HttpExchange ex, int id) throws SQLException, IOException {
+
+    // 定数化に修正する前
+    // int n = repo.delete(id);
+
+    // sendJson(ex, n > 0 ? 200 : 404,
+    // n > 0 ? "{\"ok\":true}" : "{\"error\":" + Json.str("削除対象が見つかりませんでした") + "}");
+
+    // 定数化に修正した後
+
     int n = repo.delete(id);
-    sendJson(ex, n > 0 ? 200 : 404,
-        n > 0 ? "{\"ok\":true}" : "{\"error\":" + Json.str("削除対象が見つかりませんでした") + "}");
+
+    // 指定されたIDの食材が存在しなかった場合
+    if (n == 0) {
+
+      sendJson(ex, HttpStatus.NOT_FOUND,
+          "{\"error\":" + Json.str(Message.DELETE_TARGET_NOT_FOUND) + "}");
+      return;
+    }
+    sendJson(ex, HttpStatus.OK, "{\"ok\":true}");
+
   }
 
   /** POST /api/items/{id}/dispose : 「使い切った日」を今日にする → 一覧から隠れる */
   private void disposeItem(HttpExchange ex, int id) throws SQLException, IOException {
+
+    // 定数化に修正する前
+    // int n = repo.markDisposed(id);
+    // sendJson(ex, n > 0 ? 200 : 404,
+    // n > 0 ? "{\"ok\":true}" : "{\"error\":" + Json.str("対象が見つかりませんでした") + "}");
+
+    // 定数化に修正した後
     int n = repo.markDisposed(id);
-    sendJson(ex, n > 0 ? 200 : 404,
-        n > 0 ? "{\"ok\":true}" : "{\"error\":" + Json.str("対象が見つかりませんでした") + "}");
+
+    // 指定されたIDの食材が存在しなかった場合
+    if (n == 0) {
+      sendJson(ex, HttpStatus.NOT_FOUND, "{\"error\":" + Json.str(Message.TARGET_NOT_FOUND) + "}");
+
+      return;
+    }
+    sendJson(ex, HttpStatus.OK, "{\"ok\":true}");
   }
 
   /** POST /api/items/{id}/restore : 使い切った状態を取り消す(一覧に戻す) */
   private void restoreItem(HttpExchange ex, int id) throws SQLException, IOException {
+
+    // 定数化に修正する前
+    // int n = repo.unmarkDisposed(id);
+    // sendJson(ex, n > 0 ? 200 : 404,
+    // n > 0 ? "{\"ok\":true}" : "{\"error\":" + Json.str("対象が見つかりませんでした") + "}");
+
+    // 定数化に修正した後
     int n = repo.unmarkDisposed(id);
-    sendJson(ex, n > 0 ? 200 : 404,
-        n > 0 ? "{\"ok\":true}" : "{\"error\":" + Json.str("対象が見つかりませんでした") + "}");
+
+    // 指定されたIDの食材が存在しなかった場合
+    if (n == 0) {
+      sendJson(ex, HttpStatus.NOT_FOUND, "{\"error\":" + Json.str(Message.TARGET_NOT_FOUND) + "}");
+      return;
+    }
+    sendJson(ex, HttpStatus.OK, "{\"ok\":true}");
   }
 
   /** GET /api/meta : ジャンル一覧、購入店舗の候補、警告日数を返す(画面の初期化に使う) */
@@ -272,7 +366,25 @@ public class ApiServer {
   private ValidationResult parseAndValidate(Map<String, String> f, int id) {
     ValidationResult r = new ValidationResult();
 
-    String name = trimOrEmpty(f.get("name"));
+    String name = trimOrEmpty(f.get("name")); // 入力した食材名を格納
+    String store = trimOrEmpty(f.get("store"));// 入力した購入店を格納
+    String note = trimOrEmpty(f.get("note"));// 入力した備考を格納
+
+    // 入力した食材名が長過ぎた場合
+    if (name.length() > InputLimit.MAX_NAME_LENGTH) {
+      r.errors.add(Message.NAME_TOO_LONG);
+    }
+
+    // 入力した購入店が長過ぎた場合
+    if (store.length() > InputLimit.MAX_STORE_LENGTH) {
+      r.errors.add(Message.STORE_TOO_LONG);
+    }
+
+    // 入力した備考が長過ぎた場合
+    if (note.length() > InputLimit.MAX_NOTE_LENGTH) {
+      r.errors.add(Message.NOTE_TOO_LONG);
+    }
+
     if (name.isEmpty()) {
       r.errors.add("食材名を入力してください。");
     }
@@ -291,6 +403,7 @@ public class ApiServer {
     LocalDate purchase = parseOptionalDate("購入日", f.get("purchase"), r.errors);
 
     int price = 0;
+
     String priceText = trimOrEmpty(f.get("price"));
     if (!priceText.isEmpty()) {
       try {
@@ -303,9 +416,13 @@ public class ApiServer {
       }
     }
 
-    r.item = new FoodItem(id, name, category, expiry, purchase, price, trimOrEmpty(f.get("store")),
-        trimOrEmpty(f.get("note")), null);
+    // 最後の FoodItem 作成も、取り出した変数を使う形に変更
+    r.item = new FoodItem(id, name, category, expiry, purchase, price, store, note, null);
+    // r.item = new FoodItem(id, name, category, expiry, purchase, price,
+    // trimOrEmpty(f.get("store")),
+    // trimOrEmpty(f.get("note")), null);
     return r;
+
   }
 
   private LocalDate parseDate(String label, String text, List<String> errors) {
@@ -411,7 +528,13 @@ public class ApiServer {
     // ".." を使ったフォルダ抜け出しを防ぐ
     Path file = staticDir.resolve("." + path).normalize();
     if (!file.startsWith(staticDir) || !Files.isRegularFile(file)) {
-      sendJson(ex, 404, "{\"error\":\"not found\"}");
+
+      // 定数化に修正する前
+      // sendJson(ex, 404, "{\"error\":\"not found\"}");
+
+      // 定数化に修正した後
+      sendJson(ex, HttpStatus.NOT_FOUND, "{\"error\":" + Json.str(Message.TARGET_NOT_FOUND) + "}");
+
       return;
     }
     byte[] bytes = Files.readAllBytes(file);
