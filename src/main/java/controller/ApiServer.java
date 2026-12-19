@@ -402,6 +402,9 @@ public class ApiServer {
 
     LocalDate purchase = parseOptionalDate("購入日", f.get("purchase"), r.errors);
 
+    // 「使い切った日」を追加
+    LocalDate disposal = parseOptionalDate("使い切った日", f.get("disposalDate"), r.errors);
+
     int price = 0;
 
     String priceText = trimOrEmpty(f.get("price"));
@@ -417,7 +420,9 @@ public class ApiServer {
     }
 
     // 最後の FoodItem 作成も、取り出した変数を使う形に変更
-    r.item = new FoodItem(id, name, category, expiry, purchase, price, store, note, null);
+    // かつ、最後のカラムで「使い切った日」を設定
+
+    r.item = new FoodItem(id, name, category, expiry, purchase, price, store, note, disposal);
     // r.item = new FoodItem(id, name, category, expiry, purchase, price,
     // trimOrEmpty(f.get("store")),
     // trimOrEmpty(f.get("note")), null);
@@ -471,6 +476,9 @@ public class ApiServer {
     b.append(",\"store\":").append(Json.str(it.getStore()));
     b.append(",\"note\":").append(Json.str(it.getNote()));
     b.append(",\"disposed\":").append(it.isDisposed());
+    // 「使い切った日」を追加
+    b.append(",\"disposalDate\":")
+        .append(it.getDisposalDate() == null ? "null" : Json.str(it.getDisposalDate().toString()));
     b.append(",\"daysUntilExpiry\":").append(days == null ? "null" : days);
     b.append("}");
     return b.toString();

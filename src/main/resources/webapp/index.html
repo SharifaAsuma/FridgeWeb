@@ -85,6 +85,7 @@
             <th data-sort="expiry" tabindex="0" role="button" aria-sort="ascending">賞味期限</th>
             <th>残り</th>
             <th data-sort="purchase" tabindex="0" role="button">購入日</th>
+            <th data-sort="disposalDate" tabindex="0" role="button">使い切った日</th>   <!-- 追加 -->
             <th data-sort="price" tabindex="0" role="button">値段</th>
             <th>購入店舗</th>
             <th>備考</th>
@@ -140,7 +141,11 @@
           <input type="date" id="fieldPurchase">
         </label>
       </div>
-
+      
+      　　<label class="field"><span>使い切った日</span>
+ 　　　　　　 　　<input type="date" id="fieldDisposal">
+　　　　　　　　</label>
+      
       <label class="field"><span>購入店舗</span>
         <input type="text" id="fieldStore" maxlength="100" list="storeOptions">
         <datalist id="storeOptions"></datalist>

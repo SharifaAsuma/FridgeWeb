@@ -191,11 +191,11 @@ public class JdbcFoodRepository implements FoodRepository {
         + ", " + q(c.colDispose);
 
     if (c.idAutoIncrement) {
-      return "INSERT INTO " + q(c.table) + " (" + cols + ") VALUES (?, ?, ?, ?, ?, ?, ?, NULL)";
+      return "INSERT INTO " + q(c.table) + " (" + cols + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
     }
     // ID列が自動採番でない場合: 「いまの最大ID + 1」を新しいIDにして登録する
     return "INSERT INTO " + q(c.table) + " (" + q(c.colId) + ", " + cols + ") "
-        + "SELECT COALESCE(MAX(" + q(c.colId) + "), 0) + 1, ?, ?, ?, ?, ?, ?, ?, NULL FROM "
+        + "SELECT COALESCE(MAX(" + q(c.colId) + "), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ? FROM "
         + q(c.table);
   }
 
@@ -203,7 +203,12 @@ public class JdbcFoodRepository implements FoodRepository {
   private String updateSql() {
     return "UPDATE " + q(c.table) + " SET " + q(c.colName) + " = ?, " + q(c.colCategory) + " = ?, "
         + q(c.colExpiry) + " = ?, " + q(c.colPurchase) + " = ?, " + q(c.colPrice) + " = ?, "
-        + q(c.colStore) + " = ?, " + q(c.colNote) + " = ? WHERE " + q(c.colId) + " = ?";
+
+        // 「使い切った日」追加前
+        // + q(c.colStore) + " = ?, " + q(c.colNote) + " = ? WHERE " + q(c.colId) + " = ?";
+
+        // 「使い切った日」追加後
+        + q(c.colNote) + " = ?, " + q(c.colDispose) + " = ? WHERE " + q(c.colId) + " = ?";
   }
 
   private String deleteSql() {
@@ -264,7 +269,13 @@ public class JdbcFoodRepository implements FoodRepository {
   public int update(FoodItem item) throws SQLException {
     try (Connection conn = open(); PreparedStatement ps = conn.prepareStatement(updateSql())) {
       bind(conn, ps, item);
-      ps.setInt(8, item.getId());// 8番目の ? は WHERE の id
+
+      // 「使い切った日」変更前
+      // ps.setInt(8, item.getId());// 8番目の ? は WHERE の id
+
+      // 「使い切った日」変更後
+      ps.setInt(9, item.getId());
+
       return ps.executeUpdate();
     }
   }
@@ -342,6 +353,9 @@ public class JdbcFoodRepository implements FoodRepository {
     }
     ps.setString(6, item.getStore());
     ps.setString(7, item.getNote());
+
+    // 「使い切った日」を追加
+    setDate(ps, 8, item.getDisposalDate(), sqlite);
   }
 
   private void setDate(PreparedStatement ps, int index, LocalDate date, boolean sqlite)
