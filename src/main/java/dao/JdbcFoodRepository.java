@@ -203,6 +203,7 @@ public class JdbcFoodRepository implements FoodRepository {
   private String updateSql() {
     return "UPDATE " + q(c.table) + " SET " + q(c.colName) + " = ?, " + q(c.colCategory) + " = ?, "
         + q(c.colExpiry) + " = ?, " + q(c.colPurchase) + " = ?, " + q(c.colPrice) + " = ?, "
+        + q(c.colStore) + " = ?, "
 
         // 「使い切った日」追加前
         // + q(c.colStore) + " = ?, " + q(c.colNote) + " = ? WHERE " + q(c.colId) + " = ?";
