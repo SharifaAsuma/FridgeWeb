@@ -80,6 +80,7 @@
       <table>
         <thead>
           <tr>
+          　　<th class="check-col"><input type="checkbox" id="selectAll" aria-label="表示中の食材をすべて選択"></th>   <!-- ID複数コピー機能の追加の際に加筆 -->
             <th data-sort="name" tabindex="0" role="button">食材名</th>
             <th data-sort="category" tabindex="0" role="button">ジャンル</th>
             <th data-sort="expiry" tabindex="0" role="button" aria-sort="ascending">賞味期限</th>
@@ -108,12 +109,19 @@
   <!-- 追加・編集フォーム(モーダル)。普段は非表示にしておき、ボタンを押したときだけ表示する -->
   <div id="formOverlay" class="overlay" hidden>
     <form id="itemForm" class="card form" role="dialog" aria-modal="true" aria-labelledby="formTitle">
-      <div class="form-head">
+      
+      <!--div class="form-head"-->
+      
+      <!-- ID複数コピー機能の追加の際に加筆 -->
+　　　　　　<div class="toolbar-actions">
+  　　　　　　<button id="duplicateButton" class="btn sub" disabled>選択した食材を複製</button>
+  　　　　　　<button id="openAddButton" class="btn btn-primary">
         <h2 id="formTitle">食材を追加</h2>
         <button type="button" id="closeXButton" class="icon-btn" aria-label="閉じる">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><line x1="5" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="19" y1="5" x2="5" y2="19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
       </div>
+      
       <div id="formErrors" class="error" hidden></div>
 
       <input type="hidden" id="itemId">

@@ -50,7 +50,12 @@ public class ApiServer {
 
   /** URLの中の {id} 部分を取り出すための正規表現。例: /api/items/12/dispose */
   private static final Pattern ITEM_PATH =
-      Pattern.compile("^/api/items/(\\d+)(?:/(dispose|restore))?$");
+
+      // ID複数コピー機能の追加前
+      // Pattern.compile("^/api/items/(\\d+)(?:/(dispose|restore))?$");
+
+      // ID複数コピー機能の追加後
+      Pattern.compile("^/api/items/(\\d+)(?:/(dispose|restore|duplicate))?$");
 
   public ApiServer(Config cfg, FoodRepository repo, Path staticDir) throws IOException {
     this.cfg = cfg;
@@ -174,6 +179,11 @@ public class ApiServer {
       disposeItem(ex, id);
     } else if ("restore".equals(action) && method.equals("POST")) {
       restoreItem(ex, id);
+
+      // ID複数コピー機能の追加の際に加筆
+    } else if ("duplicate".equals(action) && method.equals("POST")) {
+      duplicateItem(ex, id);
+
     } else {
       // 定数化に修正する前
       // sendJson(ex, 404, "{\"error\":" + Json.str("APIが見つかりません") + "}");
@@ -320,6 +330,22 @@ public class ApiServer {
       sendJson(ex, HttpStatus.NOT_FOUND, "{\"error\":" + Json.str(Message.TARGET_NOT_FOUND) + "}");
       return;
     }
+    sendJson(ex, HttpStatus.OK, "{\"ok\":true}");
+  }
+
+  /** ID複数コピー機能の追加の際に加筆 */
+  /** POST /api/items/{id}/duplicate : 指定した食材と同じ内容で、新しい食材を1件追加する */
+  private void duplicateItem(HttpExchange ex, int id) throws SQLException, IOException {
+    FoodItem source = repo.findById(id);
+    if (source == null) {
+      // 複製元が存在しない
+      sendJson(ex, HttpStatus.NOT_FOUND, "{\"error\":" + Json.str(Message.ITEM_NOT_FOUND) + "}");
+      return;
+    }
+    // IDは0(新規)、使い切った日はnull(まだ使い切っていない)にして、残りは元のデータを引き継ぐ
+    FoodItem copy = new FoodItem(0, source.getName(), source.getCategory(), source.getExpiryDate(),
+        source.getPurchaseDate(), source.getPrice(), source.getStore(), source.getNote(), null);
+    repo.insert(copy);
     sendJson(ex, HttpStatus.OK, "{\"ok\":true}");
   }
 

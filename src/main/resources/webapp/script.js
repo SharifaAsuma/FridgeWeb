@@ -18,6 +18,8 @@ let currentSearch = "";              // 検索欄に入力されている文字�
 let currentSort = { key: "expiry", dir: "asc" }; // 並び替えの列と向き
 let lastItems = [];                  // 直近にサーバーから取得した一覧(検索・並び替えのたびに取り直さないため)
 let WARNING_DAYS = 3;                // 賞味期限の警告日数(/api/meta から取得して上書きする)
+let visibleItems = [];          // いま画面に表示している行(検索・並び替え後)。複製の対象はここから選ぶ
+const selectedIds = new Set();  // チェックが入っている食材のID
 
 // ---- HTML要素をまとめて取得しておく ----
 const el = {
@@ -51,6 +53,10 @@ const el = {
 	fieldStore: document.getElementById("fieldStore"),
 	fieldNote: document.getElementById("fieldNote"),
 	fieldDisposal: document.getElementById("fieldDisposal"),
+
+	//ID複数コピー機能の追加の際に加筆
+	selectAll: document.getElementById("selectAll"),
+	duplicateButton: document.getElementById("duplicateButton"),
 };
 
 // =====================================================================
@@ -84,6 +90,9 @@ async function init() {
 	el.closeXButton.addEventListener("click", closeForm);
 	el.cancelButton.addEventListener("click", closeForm);
 	el.itemForm.addEventListener("submit", onSubmitForm);
+
+	el.selectAll.addEventListener("change", onSelectAllChange);
+	el.duplicateButton.addEventListener("click", duplicateSelected);
 
 	// モーダルの背景(overlayそのもの)をクリックしたら閉じる。中のカードをクリックしたときは閉じない
 	el.formOverlay.addEventListener("click", e => {
@@ -123,6 +132,7 @@ async function reloadList() {
 	if (currentIncludeDisposed) params.set("includeDisposed", "true");
 
 	lastItems = await fetchJson("/api/items?" + params.toString());
+	pruneSelection();          // ID複数コピー機能の追加の際に加筆
 	renderFromState();
 }
 
@@ -130,8 +140,10 @@ async function reloadList() {
 function renderFromState() {
 	const filtered = currentSearch ? lastItems.filter(matchesSearch) : lastItems;
 	const sorted = sortItems(filtered, currentSort);
+	visibleItems = sorted;       // ID複数コピー機能の追加の際に加筆
 	renderSummary(filtered);
 	renderTable(sorted);
+	updateSelectionUi();         // ID複数コピー機能の追加の際に加筆
 }
 
 /** 食材名・購入店舗・備考のいずれかに検索文字列が含まれているか */
@@ -215,6 +227,7 @@ function renderTable(items) {
 		const tr = document.createElement("tr");
 		tr.className = rowClass(item);
 
+		tr.appendChild(checkCell(item));    // ID複数コピー機能の追加の際に加筆
 		tr.appendChild(cell(item.name, "食材名", "name"));
 		tr.appendChild(categoryCell(item.category));
 		tr.appendChild(cell(item.expiry ?? "-", "賞味期限"));
@@ -438,6 +451,85 @@ async function deleteItem(item) {
 	}
 	await fetch(`/api/items/${item.id}`, { method: "DELETE" });
 	showToast(`「${item.name}」を削除しました`);
+	await reloadList();
+}
+
+// ---------------------------------------------------------------------
+// 複数行の選択と複製
+// ---------------------------------------------------------------------
+
+/** 行の左端にあるチェックボックスのセルを作る */
+function checkCell(item) {
+	const td = document.createElement("td");
+	td.className = "check-col";
+	const cb = document.createElement("input");
+	cb.type = "checkbox";
+	cb.checked = selectedIds.has(item.id);
+	cb.setAttribute("aria-label", `${item.name}を選択`);
+	cb.addEventListener("change", () => {
+		if (cb.checked) selectedIds.add(item.id);
+		else selectedIds.delete(item.id);
+		updateSelectionUi();
+	});
+	td.appendChild(cb);
+	return td;
+}
+
+/** 「すべて選択」を変えたとき: 表示中の行をまとめて選択/解除する */
+function onSelectAllChange() {
+	for (const item of visibleItems) {
+		if (el.selectAll.checked) selectedIds.add(item.id);
+		else selectedIds.delete(item.id);
+	}
+	renderTable(visibleItems);   // チェックボックスの見た目を作り直す
+	updateSelectionUi();
+}
+
+/** 表示中の行のうち、チェックが入っているものだけを返す(検索などで隠れている行は含めない) */
+function selectedVisibleItems() {
+	return visibleItems.filter(item => selectedIds.has(item.id));
+}
+
+/** 複製ボタンの文言・有効/無効と、「すべて選択」の状態を、選択の状況に合わせて更新する */
+function updateSelectionUi() {
+	const count = selectedVisibleItems().length;
+	el.duplicateButton.textContent = count > 0 ? `選択した${count}件を複製` : "選択した食材を複製";
+	el.duplicateButton.disabled = count === 0;
+	el.selectAll.checked = visibleItems.length > 0 && count === visibleItems.length;
+	el.selectAll.indeterminate = count > 0 && count < visibleItems.length;
+}
+
+/** 一覧から無くなったID(削除・使い切りなど)を、選択から外す */
+function pruneSelection() {
+	const existing = new Set(lastItems.map(item => item.id));
+	for (const id of [...selectedIds]) {
+		if (!existing.has(id)) selectedIds.delete(id);
+	}
+}
+
+/** 「選択した食材を複製」ボタン: チェックの入った食材を、同じ内容で1件ずつ新規登録する */
+async function duplicateSelected() {
+	const targets = selectedVisibleItems();
+	if (targets.length === 0) return;
+
+	el.duplicateButton.disabled = true;   // 二重クリックで二重に複製されないようにする
+	let done = 0;
+	try {
+		for (const item of targets) {
+			const res = await fetch(`/api/items/${item.id}/duplicate`, { method: "POST" });
+			if (!res.ok) break;               // 失敗したら、そこで止める
+			done++;
+		}
+	} catch (e) {
+		console.error(e);                   // 通信エラーなど。done の件数までは複製済み
+	}
+	selectedIds.clear();
+
+	if (done === targets.length) {
+		showToast(`${done}件を複製しました`);
+	} else {
+		showToast(`${targets.length}件中${done}件を複製したところで失敗しました`, true);
+	}
 	await reloadList();
 }
 
