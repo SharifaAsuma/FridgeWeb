@@ -243,30 +243,54 @@ function rowClass(item) {
 // 3) ジャンルの色分け(バッジ)
 // =====================================================================
 
-// あらかじめ用意した4ジャンル+未分類には、決め打ちの色を割り当てる
+// ---------------------------------------------------------------------
+// ジャンルごとの色(バッジの背景色 bg / 文字色 fg)
+//  ・左側はジャンル名。絵文字や空白は書かなくてOK(比較するときに無視されます)
+//  ・色を変えたい/ジャンルを増やしたいときは、この表を直すだけで反映されます
+// ---------------------------------------------------------------------
 const CATEGORY_COLORS = {
-	"肉類": { bg: "#FBE7E3", fg: "#B23A2E" },
-	"野菜類": { bg: "#E9F0E7", fg: "#3F7A4E" },
-	"生鮮食品": { bg: "#E5F0F1", fg: "#2F6F73" },
-	"調味料": { bg: "#FBF0DD", fg: "#C9832A" },
-	"未分類": { bg: "#EDEAE1", fg: "#746C5C" },
+	"肉類": { bg: "#F8D7D3", fg: "#9E2B25" }, // 生肉っぽい赤色
+	"魚類": { bg: "#CFDDF2", fg: "#1D3F82" }, // 海色
+	"魚介類": { bg: "#D1EEE6", fg: "#17695A" }, // 青緑色
+	"卵": { bg: "#FFF2B8", fg: "#8A6A00" }, // 黄色
+	"乳製品": { bg: "#FBF6E8", fg: "#7A6A45" }, // ミルク色
+	"発酵食品": { bg: "#F5DEC6", fg: "#8F4E14" }, // オレンジっぽい茶色
+	"野菜類": { bg: "#D9EED6", fg: "#2D6A2E" }, // 緑色
+	"きのこ類": { bg: "#EFE4D2", fg: "#7A6340" }, // ベージュ色
+	"お惣菜": { bg: "#E6D3C4", fg: "#6B4226" }, // 茶色
+	"冷凍食品": { bg: "#E0EAF4", fg: "#4A6A8F" }, // 冷たい青
+	"調味料": { bg: "#F2F3F3", fg: "#5C6062" }, // 少しグレーっぽい白
+	"日用品": { bg: "#FFF2B8", fg: "#8A6A00" }, // 黄色
+	"グローサリー": { bg: "#E6DAF2", fg: "#5B2E8A" }, // 紫
+	"飲料": { bg: "#D4F1F7", fg: "#167C93" }, // 水色
+	"お菓子": { bg: "#FBDDE8", fg: "#B03A6E" }, // パステルピンク
+	"果物": { bg: "#FFDDB0", fg: "#B85C00" }, // みかん色
+	"その他": { bg: "#6B6B6B", fg: "#FFFFFF" }, // ダークグレー
+	"未分類": { bg: "#6B6B6B", fg: "#FFFFFF" }, // ダークグレー
+	"お米": { bg: "#EFDFB0", fg: "#6F5614" }, // 麦っぽい色
+	"酒類": { bg: "#F0D060", fg: "#5E4500" }, // 金色
 };
-// 設定ファイルで独自のジャンル名が追加された場合は、名前から自動で色を決める(候補の中から一定の色を選ぶ)
-const CATEGORY_FALLBACK_PALETTE = [
-	{ bg: "#F0E6F5", fg: "#7A4E8C" },
-	{ bg: "#E6EEF5", fg: "#3E5C8C" },
-	{ bg: "#F5E9E6", fg: "#8C5A3E" },
-	{ bg: "#EAF5E6", fg: "#4E8C5E" },
-];
 
-/** ジャンル名から表示色を決める。同じ名前なら常に同じ色になる(ページを開き直しても変わらない) */
+// 上の表に載っていないジャンルに使う色(あとで表に追加するまでの仮の色)
+const DEFAULT_CATEGORY_COLOR = { bg: "#DADADA", fg: "#4A4A4A" };
+
+// 警告を何度も出さないための記録
+const warnedCategories = new Set();
+
+/** ジャンル名から、絵文字と空白を取り除く。例: "卵🥚" → "卵" */
+function normalizeCategoryName(name) {
+	return String(name).replace(/[\p{Extended_Pictographic}\uFE0F\u200D\s]/gu, "");
+}
+
+/** ジャンル名から表示色を返す。表に無いジャンルは仮の色にして、コンソールに警告を出す */
 function categoryColor(name) {
-	if (CATEGORY_COLORS[name]) return CATEGORY_COLORS[name];
-	let hash = 0;
-	for (let i = 0; i < name.length; i++) {
-		hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+	const key = normalizeCategoryName(name);
+	if (CATEGORY_COLORS[key]) return CATEGORY_COLORS[key];
+	if (!warnedCategories.has(key)) {
+		warnedCategories.add(key);
+		console.warn("色が未設定のジャンルです。CATEGORY_COLORS に追加してください:", name);
 	}
-	return CATEGORY_FALLBACK_PALETTE[hash % CATEGORY_FALLBACK_PALETTE.length];
+	return DEFAULT_CATEGORY_COLOR;
 }
 
 /** ジャンル列のセル。色付きのバッジ(丸みのあるラベル)として表示する */
@@ -276,8 +300,16 @@ function categoryCell(categoryName) {
 	const color = categoryColor(categoryName);
 	const badge = document.createElement("span");
 	badge.className = "category-badge";
+
+	// 変更前
+	// badge.style.background = color.bg;
+	// badge.style.color = color.fg;
+
+	// 変更後(1行追加)
 	badge.style.background = color.bg;
 	badge.style.color = color.fg;
+	badge.style.boxShadow = "inset 0 0 0 1px " + color.fg + "33"; // 白に近い色でも輪郭が見えるようにする
+
 	badge.textContent = categoryName;
 	td.appendChild(badge);
 	return td;
